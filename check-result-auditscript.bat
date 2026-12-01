@@ -14,8 +14,10 @@
 ::   Check 4   The script ran with git_safe=0
 ::   Check 5   The script ran with administrator rights
 ::   Check 6   The core evidence files are present and not empty
-::   Check 8   The Windows event logs are present
-::   Check 9   The data comes from the current collection
+::   Check 7   The Windows event logs are present
+::   Check 8   The data comes from the current collection
+::   Check 9   The hunt output is present. No hunt output found is a warning,
+::             not a blocking issue: check by hand where it is.
 ::
 :: Usage
 ::   check-result-auditscript.bat [folder] [deadline]
@@ -104,6 +106,7 @@ type nul > "!report!"
 
 set /a n_assets=0
 set /a n_blocking=0
+set /a n_warned=0
 set /a n_outer_bad=0
 
 set "msg=Security screening - check of the audit ZIP files"
@@ -114,7 +117,7 @@ set "msg=Deadline:          !deadline_out!"
 call :out
 set "msg=Collection window: from !window_start!"
 call :out
-set "msg=Checks done:       1, 2, 3, 4, 5, 6, 8 and 9."
+set "msg=Checks done:       1 to 9. The site-level data must be checked by hand."
 call :out
 
 :: ---------------------------------------------------------------------------
@@ -123,6 +126,7 @@ call :out
 for %%Z in ("!zip_dir!\*.zip") do call :first_pass "%%~fZ"
 
 :: Second pass: check every audit ZIP.
+set "outer_list="
 for %%Z in ("!zip_dir!\audit_*.zip") do call :check_asset "%%~fZ"
 
 :: Third pass: the other ZIPs and the audit ZIPs inside them.
@@ -141,7 +145,7 @@ set "msg="
 call :out
 set "msg=================================================================="
 call :out
-set "msg=Summary: !n_assets! audit ZIP files checked, !n_blocking! with blocking issues."
+set "msg=Summary: !n_assets! audit ZIP files checked, !n_blocking! with blocking issues, !n_warned! with warnings only."
 call :out
 if !n_outer_bad! GTR 0 (
     set "msg=         !n_outer_bad! other ZIP files are not packaged correctly."
@@ -216,6 +220,7 @@ set "zsize=%~z1"
 call :short_host "%~n1"
 set /a n_assets+=1
 set /a fails=0
+set /a warns=0
 set "work=!tmp_root!\asset"
 if exist "!work!" rmdir /s /q "!work!"
 mkdir "!work!"
@@ -248,7 +253,7 @@ if errorlevel 2 (
     call :fail
 )
 
-:: Extract everything except the event logs (they are only listed, see check 8).
+:: Extract everything except the event logs (they are only listed, see check 7).
 :: The exclude pattern is passed in a file: the ! of -x!*.evtx is lost to delayed expansion.
 >"!work!\exclude.txt" echo(*.evtx
 "!seven!" x -y -bd "-o!work!\x" "-xr@!work!\exclude.txt" "!zip!" >nul 2>&1
@@ -406,28 +411,28 @@ if !fails!==!before! (
     call :pass
 )
 
-:: --- Check 8. The Windows event logs are present -------------------------------
+:: --- Check 7. The Windows event logs are present -------------------------------
 set /a before=fails
 :: The pattern must not end in a backslash: findstr reads \" as a literal quote.
 findstr /i /r /c:"\\logs\\." "!work!\list.txt" >nul 2>&1
 if errorlevel 1 (
-    set "msg=Check 8:  the ZIP has no files in a logs folder. The event logs were not collected or were removed."
+    set "msg=Check 7:  the ZIP has no files in a logs folder. The event logs were not collected or were removed."
     call :fail
 ) else (
     for %%L in ("Security" "System" "Application" "Windows PowerShell") do (
         findstr /i /r /c:"\\logs\\%%~L[.]evtx$" "!work!\list.txt" >nul 2>&1
         if errorlevel 1 (
-            set "msg=Check 8:  logs\%%~L.evtx is missing."
+            set "msg=Check 7:  logs\%%~L.evtx is missing."
             call :fail
         )
     )
 )
 if !fails!==!before! (
-    set "msg=Check 8:  Security, System, Application and Windows PowerShell event logs are present."
+    set "msg=Check 7:  Security, System, Application and Windows PowerShell event logs are present."
     call :pass
 )
 
-:: --- Check 9. The data comes from the current collection -----------------------
+:: --- Check 8. The data comes from the current collection -----------------------
 :: Uses the last-write time of the files the script writes itself. 7-Zip restores
 :: these times on extraction. Copied files (event logs, hosts file, setupapi.dev.log)
 :: keep their own older dates and are not used.
@@ -439,22 +444,58 @@ set "dated=0"
 for /f "usebackq tokens=1,* delims= " %%a in ("!work!\dates.txt") do (
     if "%%a"=="FAIL" (
         set "dated=1"
-        set "msg=Check 9:  %%b"
+        set "msg=Check 8:  %%b"
         call :fail
     )
     if "%%a"=="INFO" (
         set "dated=1"
-        set "msg=Check 9:  %%b"
+        set "msg=Check 8:  %%b"
         call :info
     )
 )
 if "!dated!"=="0" (
-    set "msg=Check 9:  the date check could not run. Check the dates of the files by hand."
+    set "msg=Check 8:  the date check could not run. Check the dates of the files by hand."
     call :fail
 )
 if !fails!==!before! (
-    set "msg=Check 9:  the data comes from the current collection window."
+    set "msg=Check 8:  the data comes from the current collection window."
     call :pass
+)
+
+:: --- Check 9. The hunt output is present ------------------------------------
+:: The hunt output can be in the audit ZIP, next to it in an outer ZIP, or in a
+:: separate hunt_HOST.zip (procedure 5.2).
+set /a before=fails
+set "hunt_src="
+findstr /i /r /c:"hunt\\output-hunt-" "!work!\list.txt" >"!work!\hunt.txt" 2>nul
+if not errorlevel 1 set "hunt_src=the audit ZIP"
+if not defined hunt_src if defined outer_list (
+    findstr /i /r /c:"hunt\\output-hunt-" "!outer_list!" >"!work!\hunt.txt" 2>nul
+    if not errorlevel 1 set "hunt_src=!oname!"
+)
+if not defined hunt_src (
+    for %%H in ("!zip_dir!\hunt_!short!.zip" "!zip_dir!\hunt_!short!.*.zip") do (
+        if not defined hunt_src if exist "%%~H" (
+            "!seven!" l -bd "%%~H" >"!work!\hunt.txt" 2>nul
+            set "hunt_src=%%~nxH"
+        )
+    )
+)
+if not defined hunt_src (
+    set "msg=Check 9:  no hunt output found in the audit ZIP, next to it or in hunt_!short!.zip. Check by hand where it is."
+    call :warn
+) else (
+    for %%N in (Process SchTasks registry lnk-files archive-files) do (
+        findstr /i /r /c:"output-hunt-%%N[.]csv$" "!work!\hunt.txt" >nul 2>&1
+        if errorlevel 1 (
+            set "msg=Check 9:  output-hunt-%%N.csv is missing from the hunt output in !hunt_src!."
+            call :fail
+        )
+    )
+    if !fails!==!before! (
+        set "msg=Check 9:  the hunt output is present in !hunt_src!."
+        call :pass
+    )
 )
 
 :asset_done
@@ -465,8 +506,13 @@ if !fails! GTR 0 (
     set "msg=RESULT:   BLOCKING - !fails! problems. Correct them and collect this asset again."
     call :out
     >>"!tmp_root!\summary.txt" echo(  BLOCKING  !zname!  [!fails! problems]
+) else if !warns! GTR 0 (
+    set /a n_warned+=1
+    set "msg=RESULT:   WARNING - no blocking problems, !warns! warnings to check by hand."
+    call :out
+    >>"!tmp_root!\summary.txt" echo(  WARNING   !zname!  [!warns! warnings]
 ) else (
-    set "msg=RESULT:   OK - checks 1, 2, 3, 4, 5, 6, 8 and 9 passed."
+    set "msg=RESULT:   OK - checks 1 to 9 passed."
     call :out
     >>"!tmp_root!\summary.txt" echo(  OK        !zname!
 )
@@ -508,6 +554,7 @@ if !fails! GTR 0 (
 )
 
 set "inner_dir=!tmp_root!\inner"
+set "outer_list=!tmp_root!\outer_list.txt"
 for /f "usebackq delims=" %%l in ("!tmp_root!\inner.txt") do (
     if exist "!inner_dir!" rmdir /s /q "!inner_dir!"
     "!seven!" e -y -bd "-o!inner_dir!" "%~1" "%%l" >nul 2>&1
@@ -596,6 +643,12 @@ exit /b
 
 :info
 set "msg=  [INFO] !msg!"
+call :out
+exit /b
+
+:warn
+set /a warns+=1
+set "msg=  [WARN] !msg!"
 call :out
 exit /b
 
