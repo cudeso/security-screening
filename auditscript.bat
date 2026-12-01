@@ -37,6 +37,8 @@
 ::       SMBv1, NetBIOS, RDP, AutoLogon, Network Shares/Null Sessions,
 ::       WDigest, UAC, Print Spooler, LSA Protection, NTP, Windows Update,
 ::       Stored Credentials - each with risk description and expected values
+::  v16: OS build + UBR
+::       Update query "service list wmic"
 
 set debug=1
 set create_zip=1
@@ -114,6 +116,15 @@ if %git_safe%==0 (
     )) > systeminfo.csv
     del systeminfo-full.csv
 )
+
+:: OS build + UBR (update build revision) - the exact patch level, used by the
+:: patch/CVE checks. systeminfo only reports the build, not the .UBR revision.
+if %debug%==1 echo "os build / UBR"
+reg query "HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion" /v CurrentBuild > reg_os_currentversion.txt 2>&1
+reg query "HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion" /v CurrentBuildNumber >> reg_os_currentversion.txt 2>&1
+reg query "HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion" /v UBR >> reg_os_currentversion.txt 2>&1
+reg query "HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion" /v DisplayVersion >> reg_os_currentversion.txt 2>&1
+reg query "HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion" /v ReleaseId >> reg_os_currentversion.txt 2>&1
 
 
 :: Step 3
@@ -403,7 +414,7 @@ if %git_safe%==0 (
 :: Service list
 if %debug%==1 echo "service list wmic"
 if %git_safe%==0 (
-    wmic /output:service_list_wmic.csv service get name, pathname, processid, startmode, state /format:csv:"datatype=text":"sortby=Name"
+    wmic /output:service_list_wmic.csv service get name, displayname, pathname, processid, startmode, startname, state /format:csv:"datatype=text":"sortby=Name"
 ) else (
     wmic /output:service_list_wmic_safe.csv service get Caption, Description, DisplayName, Name, PathName, ServiceType, Started, StartMode, StartName, State, Status, SystemName /format:csv:"datatype=text":"sortby=Name"
 )
@@ -429,7 +440,7 @@ xcopy.exe "C:\Documents and Settings\%username%\Local Settings\Application Data\
 if %run_sysinternals%==1 (
     if %debug%==1 echo "sysinternals"
     "%script_dir%supporttools\psinfo64.exe" /accepteula -h -d -s -c  > sysinternals_psinfo.csv
-    "%script_dir%supporttools\autorunsc64.exe" /accepteula -c > sysinternals_autoruns.csv
+    "%script_dir%supporttools\autorunsc64.exe" /accepteula -a * -c -h -s -nobanner > sysinternals_autoruns.csv
     "%script_dir%supporttools\PsLoggedon64.exe" /accepteula > sysinternals_psloggedon.txt
 )
 
