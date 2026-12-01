@@ -408,9 +408,10 @@ if !fails!==!before! (
 
 :: --- Check 8. The Windows event logs are present -------------------------------
 set /a before=fails
-findstr /i /r /c:"\\logs\\" "!work!\list.txt" >nul 2>&1
+:: The pattern must not end in a backslash: findstr reads \" as a literal quote.
+findstr /i /r /c:"\\logs\\." "!work!\list.txt" >nul 2>&1
 if errorlevel 1 (
-    set "msg=Check 8:  the ZIP has no logs folder. The event logs were not collected or were removed."
+    set "msg=Check 8:  the ZIP has no files in a logs folder. The event logs were not collected or were removed."
     call :fail
 ) else (
     for %%L in ("Security" "System" "Application" "Windows PowerShell") do (
@@ -433,7 +434,7 @@ if !fails!==!before! (
 set /a before=fails
 set "CK_DIR=!adir!"
 set "CK_START=!window_start!"
-powershell.exe -NoProfile -Command "$d=$env:CK_DIR; $start=[datetime]::ParseExact($env:CK_START,'yyyy-MM-dd',$null); $now=Get-Date; $t=@(); foreach($n in @('date_of_execution.txt','systeminfo.csv','netstat_naob.txt','tasklist.csv','security_status_check.txt')){ $p=Join-Path $d $n; if(Test-Path -LiteralPath $p){ $w=(Get-Item -LiteralPath $p).LastWriteTime; $t+=$w; if($w -lt $start){ 'FAIL '+$n+' was written on '+$w.ToString('yyyy-MM-dd')+', before the collection window that starts on '+$start.ToString('yyyy-MM-dd')+'.' } elseif($w -gt $now.AddDays(1)){ 'FAIL '+$n+' has a date in the future: '+$w.ToString('yyyy-MM-dd')+'.' } } }; if($t.Count -eq 0){ 'FAIL no script output found to date the collection.' } else { $s=@($t | Sort-Object); $h=($s[-1]-$s[0]).TotalHours; if($h -gt 6){ 'FAIL the script output files are '+[math]::Round($h)+' hours apart. The ZIP mixes output of different runs.' }; 'INFO collected on '+$s[-1].ToString('yyyy-MM-dd HH:mm')+'.' }; $e=Join-Path $d 'date_of_execution.txt'; if(Test-Path -LiteralPath $e){ 'INFO date_of_execution.txt says: '+((Get-Content -LiteralPath $e) -join ' ').Trim() }" >"!work!\dates.txt" 2>&1
+powershell.exe -NoProfile -Command "$d=$env:CK_DIR; $start=[datetime]::ParseExact($env:CK_START,'yyyy-MM-dd',$null); $now=Get-Date; $t=@(); foreach($n in @('date_of_execution.txt','systeminfo.csv','netstat_naob.txt','tasklist.csv','security_status_check.txt')){ $p=Join-Path $d $n; if(Test-Path -LiteralPath $p){ $w=(Get-Item -LiteralPath $p).LastWriteTime; $t+=$w; if($w -lt $start){ 'FAIL '+$n+' was written on '+$w.ToString('yyyy-MM-dd')+', before the collection window that starts on '+$start.ToString('yyyy-MM-dd')+'.' } elseif($w -gt $now.AddDays(1)){ 'FAIL '+$n+' has a date in the future: '+$w.ToString('yyyy-MM-dd')+'.' } } }; if($t.Count -eq 0){ 'FAIL no script output found to date the collection.' } else { $s=@($t | Sort-Object); $h=($s[-1]-$s[0]).TotalHours; if($h -gt 6){ 'FAIL the script output files are '+[math]::Round($h)+' hours apart. The ZIP mixes output of different runs.' }; 'INFO collected on '+$s[-1].ToString('yyyy-MM-dd HH:mm')+'.' }; $e=Join-Path $d 'date_of_execution.txt'; if(Test-Path -LiteralPath $e){ 'INFO date_of_execution.txt says: '+((Get-Content -LiteralPath $e) -join ' ').Trim() }" <nul >"!work!\dates.txt" 2>&1
 set "dated=0"
 for /f "usebackq tokens=1,* delims= " %%a in ("!work!\dates.txt") do (
     if "%%a"=="FAIL" (
