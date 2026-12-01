@@ -53,6 +53,7 @@ if not exist "!zip_dir!\" (
     goto :end
 )
 
+set "deadline_arg=%~2"
 set "deadline=%~2"
 if defined deadline set "deadline=!deadline:-=!"
 
@@ -90,7 +91,8 @@ if not defined stamp (
     goto :end
 )
 if "!stamp!"=="ERROR" (
-    echo The deadline must be written as YYYY-MM-DD, for example 2026-10-15.
+    echo The deadline must be written as YYYY-MM-DD, for example 2026-10-15. Received: !deadline_arg!
+    echo Usage: check-result-auditscript.bat [folder] [deadline]
     set "rc=2"
     goto :end
 )
