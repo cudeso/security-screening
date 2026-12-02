@@ -183,7 +183,6 @@ endlocal & exit /b %rc%
 
 :: ---------------------------------------------------------------------------
 :: First pass for one ZIP. %1 = full path of the ZIP.
-:: hunt_HOST.zip is a separate hunt delivery (procedure 5.2) and is skipped.
 :first_pass
 set "oname=%~nx1"
 set "ozip=%~1"
@@ -466,7 +465,6 @@ if !fails!==!before! (
 
 :: --- Check 9. The hunt output is present ------------------------------------
 :: The hunt output can be in the audit ZIP, next to it in an outer ZIP, or in a
-:: separate hunt_HOST.zip (procedure 5.2).
 set /a before=fails
 set "hunt_src="
 findstr /i /r /c:"hunt\\output-hunt-" "!work!\list.txt" >"!work!\hunt.txt" 2>nul
