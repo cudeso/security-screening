@@ -678,7 +678,7 @@ echo ============================================================ >> %ssc%
 if %create_zip%==1 (
     "%script_dir%supporttools\7za.exe" a -bd -tzip "%aud_dir%.zip" "%aud_dir%"
     cd "%script_dir%"
-    rmdir /S /Q "%aud_dir%
+    rmdir /S /Q "%aud_dir%"
 ) else (
     cd "%script_dir%"
 )
